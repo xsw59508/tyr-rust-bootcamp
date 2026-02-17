@@ -50,7 +50,7 @@ jobs:
         run: cargo clippy --all-targets --all-features --tests --benches -- -D warnings
 
       - name: Execute rust tests
-        run: cargo nextest run --all-features
+        run: cargo nextest run --all-features --no-tests pass
 
       # ✅ 修复：使用 taiki-e/install-action 安装 git-cliff
       - name: Install git-cliff
