@@ -10,6 +10,11 @@ on:
     branches:
       - master
 
+# 添加并发控制
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -18,38 +23,72 @@ jobs:
     strategy:
       matrix:
         platform: [ubuntu-latest]
+        # 建议添加多平台测试
+        # platform: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # git-cliff 需要完整历史
           submodules: recursive
+
       - name: Install Rust
         run: rustup toolchain install stable --component llvm-tools-preview
+
+      # rust-cache 应该放在安装 Rust 之后
+      - uses: Swatinem/rust-cache@v2
+
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
-      - name: install nextest
+
+      - name: Install nextest
         uses: taiki-e/install-action@nextest
-      - uses: Swatinem/rust-cache@v2
+
       - name: Check code format
         run: cargo fmt -- --check
+
       - name: Check the package for errors
         run: cargo check --all
+
       - name: Lint rust sources
         run: cargo clippy --all-targets --all-features --tests --benches -- -D warnings
+
       - name: Execute rust tests
         run: cargo nextest run --all-features
-      - name: Generate a changelog
+
+      # 可选：生成覆盖率报告
+      # - name: Generate code coverage
+      #   run: cargo llvm-cov --all-features --lcov --output-path lcov.info
+
+      # 构建发布版本（仅标签触发时）
+      - name: Build release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: cargo build --release
+
+      - name: Generate changelog
         uses: orhun/git-cliff-action@v2
         id: git-cliff
         if: startsWith(github.ref, 'refs/tags/')
         with:
           config: cliff.toml
           args: -vv --latest --strip header
+          # 输出到文件
         env:
           OUTPUT: CHANGES.md
+
       - name: Release
         uses: softprops/action-gh-release@v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          body: ${{ steps.git-cliff.outputs.content }}
+          # 修复：使用 body_path 读取文件，或直接用 body
+          body_path: CHANGES.md
+          # 或者：body: ${{ steps.git-cliff.outputs.changelog }}
+          draft: false
+          prerelease: false
+          # 添加构建产物
+          files: |
+            target/release/your-binary-name
+            LICENSE
+            README.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
