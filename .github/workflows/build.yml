@@ -24,7 +24,7 @@ jobs:
         platform: [ubuntu-latest]
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: orhun/git-cliff-action@v3
+      - uses: actions/checkout@v6.0.2
         with:
           fetch-depth: 0  # git-cliff 需要完整历史
           submodules: recursive
